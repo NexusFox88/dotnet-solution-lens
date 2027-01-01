@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "solution-lens"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "A local direct dependency map for dotnet-mcp"
+dependencies = ["mcp>=1.27.1,<2"]
+[project.scripts]
+solution-lens = "solution_lens.app:main"
+[tool.setuptools.package-data]
+solution_lens = ["view.html"]
+[tool.setuptools]
+packages = ["solution_lens"]

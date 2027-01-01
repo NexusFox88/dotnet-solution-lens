@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Solution dependencies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font: 14px/1.5 system-ui;
+      color: var(--ink);
+      --ink: #241e36;
+      --paper: white;
+      --light: #f8f7fc;
+      --line: #dcd9e6;
+      --muted: #645f75;
+      --brand: #5532b4;
+      background: var(--paper);
+    }
+    body.dark {
+      --paper: #201f25;
+      --light: #292831;
+      --line: #494754;
+      --ink: #f2f0fa;
+      --muted: #c1bdd3;
+      --brand: #c7b5ff;
+    }
+    main {
+      margin: auto;
+      padding: 18px;
+      max-width: 1024px;
+    }
+    header,
+    nav,
+    #strip {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    h1 {
+      font-size: 19px;
+      line-height: 1.25;
+      margin: 0 0 4px;
+      letter-spacing: -0.035em;
+    }
+    h2 {
+      font-size: 15px;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    button,
+    select {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      color: inherit;
+      padding: 7px 10px;
+      font: inherit;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--brand);
+    }
+    #map {
+      background: var(--light);
+      border: 1px solid var(--line);
+      margin: 16px 0 12px;
+      padding: 12px 8px;
+      border-radius: 6px;
+      overflow: auto;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      max-width: 740px;
+      margin: auto;
+      height: auto;
+    }
+    svg [data-part-id] {
+      cursor: pointer;
+    }
+    svg [data-part-id]:is(:hover, :focus-visible, [aria-pressed="true"]) rect {
+      stroke: var(--brand);
+      stroke-width: 4;
+    }
+    svg [data-part-id] text {
+      pointer-events: none;
+    }
+    svg [data-layer="canvas-bg"] {
+      fill: none;
+    }
+    svg [data-connector] {
+      stroke: var(--brand);
+    }
+    svg marker path {
+      fill: var(--brand);
+    }
+    #stats,
+    small,
+    #hint,
+    #path,
+    li span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    #hint {
+      margin: 4px 8px 0;
+    }
+    #strip {
+      padding: 6px 0;
+    }
+    select {
+      max-width: 100%;
+      font-weight: 600;
+    }
+    #path {
+      overflow-wrap: anywhere;
+      margin: 0 0 8px;
+    }
+    #viewer {
+      margin: 12px 0 0;
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    li {
+      list-style: none;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      overflow-wrap: anywhere;
+    }
+    li span {
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    ul {
+      margin: 4px 0;
+      padding: 0;
+    }
+    p {
+      margin: 6px 0;
+      overflow-wrap: anywhere;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #links button,
+    li button {
+      border: none;
+      text-align: left;
+      padding: 3px 4px;
+      color: var(--brand);
+      overflow-wrap: anywhere;
+    }
+    #links button:hover,
+    li button:hover {
+      text-decoration: underline;
+    }
+    #links {
+      margin: 6px 0 10px;
+    }
+    #links > div {
+      margin: 4px 0;
+    }
+    #links small {
+      display: inline-block;
+      min-width: 104px;
+    }
+    @media (max-width: 500px) {
+      main {
+        padding: 12px;
+      }
+      #map {
+        margin-top: 10px;
+      }
+      #strip {
+        gap: 5px;
+      }
+      li {
+        align-items: start;
+      }
+      li span {
+        max-width: 30%;
+      }
+    }
+    @media (max-width: 560px) {
+      li.shared {
+        display: grid;
+        gap: 4px;
+      }
+      li.shared > div:last-child > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      li.shared button {
+        padding: 5px 0;
+      }
+    }
+  </style>
+  <main id="app" aria-live="polite">Reading project references…</main>
+  <script>
+    const el = (tag, text) => {
+      let n = document.createElement(tag);
+      if (text != null) n.textContent = text;
+      return n;
+    };
+    const app = document.querySelector("#app"),
+      by = (id) => document.getElementById(id);
+    function show(result) {
+      app.replaceChildren();
+      const payload = result._meta?.["solution-lens"];
+      if (!payload) {
+        app.append(el("pre", result.content?.[0]?.text || "No solution data."));
+        return;
+      }
+      const { projects, solution, edges, shared } = payload.data;
+      const index = new Map(projects.map((p, i) => [p.id, i]));
+      app.innerHTML =
+        '<header><div><h1></h1><div id=stats></div></div><button id=mode></button></header><div id=map><p id=hint></p></div><div id=strip><select aria-label="Inspect project"></select><small id=info></small></div><div id=path></div><div id=links></div><section id=viewer><h2></h2><ul></ul></section>';
+      app.querySelector("h1").textContent = solution;
+      const missing = projects.filter((p) => !p.available).length;
+      by("stats").textContent =
+        [
+          projects.length + " projects",
+          edges + " reference" + (edges === 1 ? "" : "s"),
+          shared + " shared package" + (shared === 1 ? "" : "s"),
+        ].join(" · ") + (missing ? " · " + missing + " unavailable" : "");
+      const picker = app.querySelector("select");
+      projects.forEach((p, i) => picker.add(new Option(p.name, i)));
+      if (!projects.length) {
+        app.replaceChildren(el("p", "No projects in " + solution));
+        return;
+      }
+      let selected = Math.max(
+        0,
+        projects.findIndex((p) => p.refs.length),
+      );
+      let showShared = false;
+      function link(id) {
+        const b = el("button", projects[index.get(id)].name);
+        b.onclick = () => {
+          selected = index.get(id);
+          showShared = false;
+          update();
+          picker.focus();
+        };
+        return b;
+      }
+      function relation(label, ids) {
+        const row = el("div");
+        row.append(el("small", label));
+        if (!ids.length) row.append("None");
+        for (const id of ids) row.append(link(id));
+        by("links").append(row);
+      }
+      function update() {
+        const p = projects[selected];
+        picker.value = selected;
+        by("mode").textContent = showShared
+          ? "Project packages"
+          : "Shared packages (" + shared + ")";
+        by("path").textContent = p.id;
+        by("info").textContent = p.available
+          ? [...p.frameworks, p.output].filter(Boolean).join(" · ")
+          : "Unavailable";
+        by("links").replaceChildren();
+        if (p.available) {
+          relation("References", p.refs);
+          if (p.external)
+            by("links").append(
+              el("p", p.external + " reference(s) outside this solution"),
+            );
+        } else
+          by("links").append(
+            el(
+              "p",
+              "Could not read this project. Its outgoing references are unknown.",
+            ),
+          );
+        relation(
+          "Referenced by",
+          projects.filter((q) => q.refs.includes(p.id)).map((q) => q.id),
+        );
+        const list = app.querySelector("ul");
+        list.replaceChildren();
+        app.querySelector("h2").textContent = showShared
+          ? "Shared packages across the solution"
+          : "Direct packages · " + p.packages.length;
+        if (showShared) {
+          const names = new Set();
+          for (const q of projects)
+            for (const item of q.packages) {
+              const key = item.name.toLowerCase();
+              if (item.users.length < 2 || names.has(key)) continue;
+              names.add(key);
+              const row = el("li"),
+                people = el("div");
+              for (const id of item.users) {
+                const user = projects[index.get(id)];
+                const versions = user.packages
+                  .filter((a) => a.name.toLowerCase() === key)
+                  .map((a) => a.version);
+                const line = el("div");
+                line.append(link(id), el("span", versions.join(", ")));
+                people.append(line);
+              }
+              row.className = "shared";
+              row.append(
+                el("div", item.name.replaceAll(".", ".\u200b")),
+                people,
+              );
+              list.append(row);
+            }
+        } else
+          for (const item of p.packages) {
+            const row = el("li"),
+              name = el("div", item.name.replaceAll(".", ".\u200b"));
+            if (item.users.length > 1)
+              name.append(el("small", " · " + item.users.length + " projects"));
+            row.append(name, el("span", item.version));
+            list.append(row);
+          }
+        if (!list.children.length)
+          list.append(
+            el("li", missing ? "No entries in the available data." : "None"),
+          );
+        app
+          .querySelectorAll("[data-part-id]")
+          .forEach((n) =>
+            n.setAttribute(
+              "aria-pressed",
+              String(n.dataset.partId === "p" + selected),
+            ),
+          );
+      }
+      by("mode").onclick = () => {
+        showShared = !showShared;
+        update();
+      };
+      picker.onchange = () => {
+        selected = +picker.value;
+        showShared = false;
+        update();
+      };
+      by("hint").textContent =
+        "Choose a project to inspect its direct references.";
+      const compact = matchMedia("(max-width: 560px)");
+      function layout() {
+        by("map").querySelector("svg")?.remove();
+        const narrow = compact.matches && !!payload.narrow;
+        if (payload.svg) {
+          const svg = new DOMParser().parseFromString(
+            narrow ? payload.narrow : payload.svg,
+            "image/svg+xml",
+          ).documentElement;
+          const safe = Array.from(svg.querySelectorAll("*")).every(
+            (n) =>
+              [
+                "g",
+                "rect",
+                "path",
+                "text",
+                "defs",
+                "marker",
+                "polygon",
+                "tspan",
+                "line",
+                "title",
+              ].includes(n.localName) &&
+              ![...n.attributes].some((a) => /^on|href|style/i.test(a.name)),
+          );
+          if (
+            svg.localName === "svg" &&
+            safe &&
+            ![...svg.attributes].some((a) => /^on|href|style/i.test(a.name))
+          ) {
+            by("map").prepend(svg);
+            if (narrow)
+              svg.style.maxWidth =
+                Math.max(248, svg.viewBox.baseVal.width * 0.59) + "px";
+            svg.style.minWidth =
+              Math.min(1600, +svg.getAttribute("width") * 0.55) + "px";
+            for (const node of svg.querySelectorAll("[data-part-id]")) {
+              const i = +node.dataset.partId.slice(1),
+                p = projects[i];
+              const title = document.createElementNS(svg.namespaceURI, "title");
+              title.textContent = [
+                p.id,
+                ...p.frameworks,
+                p.output,
+                p.packages.length + " direct packages",
+              ].join(" · ");
+              const t = node.querySelector("text");
+              t.textContent = p.name;
+              t.setAttribute("font-size", 24);
+              t.setAttribute("font-weight", 600);
+              node.prepend(title);
+              node.setAttribute("tabindex", "0");
+              node.setAttribute("role", "button");
+              node.setAttribute("aria-label", title.textContent);
+              node.onclick = () => {
+                selected = i;
+                showShared = false;
+                update();
+              };
+              node.onkeydown = (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  node.onclick();
+                }
+              };
+            }
+            by("hint").textContent =
+              "Arrows point to referenced projects. Select a project for its packages.";
+          }
+        }
+      }
+      layout();
+      compact.onchange = () => {
+        layout();
+        update();
+      };
+      update();
+    }
+    function send(body) {
+      window.parent.postMessage({ jsonrpc: "2.0", ...body }, "*");
+    }
+    function context(c) {
+      if (c?.theme) document.body.classList.toggle("dark", c.theme === "dark");
+    }
+    window.addEventListener("message", (e) => {
+      if (e.source !== parent || e.data?.jsonrpc !== "2.0") return;
+      const m = e.data;
+      if (m.id === 1 && m.result) {
+        context(m.result.hostContext);
+        send({ method: "ui/notifications/initialized", params: {} });
+      }
+      if (m.method === "ui/notifications/tool-result") show(m.params);
+      if (m.method === "ui/notifications/host-context-changed")
+        context(m.params);
+      if (m.method === "ui/resource-teardown") send({ id: m.id, result: {} });
+    });
+    new ResizeObserver(() =>
+      send({
+        method: "ui/notifications/size-changed",
+        params: { height: Math.ceil(app.getBoundingClientRect().height) },
+      }),
+    ).observe(app);
+    send({
+      id: 1,
+      method: "ui/initialize",
+      params: {
+        protocolVersion: "2026-01-26",
+        appInfo: { name: "solution-lens", version: "0.1.0" },
+        appCapabilities: { availableDisplayModes: ["inline"] },
+      },
+    });
+  </script>
+</html>
