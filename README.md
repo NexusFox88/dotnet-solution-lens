@@ -33,7 +33,7 @@ Call `solution_dependencies` with no arguments. Choose a project on the diagram 
 
 ## What the tool reads
 
-The app forwards the text and structured output of `dotnet_solution Dependencies`. It gets membership from `dotnet_solution List` and direct references from `dotnet_project Analyze` over stdio. Diagram and inspector data travel in result metadata. Projects use solution-relative paths so two `Lib.csproj` files remain distinct. A failed project read marks outgoing references unknown. An unlisted reference is counted separately. Package names are matched case-insensitively and each project retains its declared version.
+The app forwards the text and structured output of `dotnet_solution Dependencies`. It gets membership from `dotnet_solution List` and direct references from `dotnet_project Analyze` over stdio. Diagram and inspector data travel in result metadata. Projects use solution-relative paths so two `Lib.csproj` files remain distinct. If a project fails to load, select it in the list of unread projects. Its own references and packages are unknown. You can still follow a reference to it from another project. Counts cover confirmed results only. Fix the project and call `solution_dependencies` again to refresh the view. An unlisted reference is counted separately. Package names are matched case-insensitively and each project retains its declared version.
 
 The view covers direct references from the server's evaluation. It does not resolve transitive packages, evaluate a framework compatibility matrix or inspect every conditional build. Choose a solution below which all member projects reside. The tool sends no requests to a drawing service. Your MCP client receives the solution data, including any diagnostics from dotnet-mcp.
 
@@ -56,5 +56,7 @@ python tests/protocol.py ../dotnet-mcp/DotNetMcp.slnx dotnet \
 ```
 
 The check compares the original and wrapped responses, loads the UI resource and verifies two projects, one directed reference and three shared packages. `DotNetMcp.SdkHelper` is on disk but outside this solution. The [narrow view](examples/narrow.png) stacks the same two projects vertically.
+
+To check how the installed view handles an unreadable project, recovery, empty packages and plain text, use a machine with Chrome. Run `python -m pip install playwright` and `python tests/browser.py`. The browser test is offline and uses a generated solution model.
 
 Apache-2.0. This project is maintained independently of dotnet-mcp and the MCP project.

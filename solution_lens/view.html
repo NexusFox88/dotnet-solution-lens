@@ -43,6 +43,26 @@
       flex-wrap: wrap;
       justify-content: space-between;
     }
+    header > div,
+    li > div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #coverage {
+      margin: 12px 0 0;
+      font-size: 13px;
+    }
+    #coverage button {
+      color: var(--brand);
+      margin: 2px 4px;
+      padding: 4px 6px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    svg [data-unavailable] rect {
+      stroke-dasharray: 9 6;
+      stroke-width: 3;
+    }
     h1 {
       font-size: 19px;
       line-height: 1.25;
@@ -146,6 +166,7 @@
     }
     li span {
       flex-shrink: 0;
+      max-width: 48%;
       font-variant-numeric: tabular-nums;
     }
     ul {
@@ -223,7 +244,9 @@
     };
     const app = document.querySelector("#app"),
       by = (id) => document.getElementById(id);
+    const compact = matchMedia("(max-width: 560px)");
     function show(result) {
+      compact.onchange = null;
       app.replaceChildren();
       const payload = result._meta?.["solution-lens"];
       if (!payload) {
@@ -233,17 +256,29 @@
       const { projects, solution, edges, shared } = payload.data;
       const index = new Map(projects.map((p, i) => [p.id, i]));
       app.innerHTML =
-        '<header><div><h1></h1><div id=stats></div></div><button id=mode></button></header><div id=map><p id=hint></p></div><div id=strip><select aria-label="Inspect project"></select><small id=info></small></div><div id=path></div><div id=links></div><section id=viewer><h2></h2><ul></ul></section>';
+        '<header><div><h1></h1><div id=stats></div></div><button id=mode></button></header><div id=coverage hidden></div><div id=map><p id=hint></p></div><div id=strip><select aria-label="Inspect project"></select><small id=info></small></div><div id=path></div><div id=links></div><section id=viewer><h2></h2><ul></ul></section>';
       app.querySelector("h1").textContent = solution;
-      const missing = projects.filter((p) => !p.available).length;
-      by("stats").textContent =
-        [
-          projects.length + " projects",
-          edges + " reference" + (edges === 1 ? "" : "s"),
-          shared + " shared package" + (shared === 1 ? "" : "s"),
-        ].join(" · ") + (missing ? " · " + missing + " unavailable" : "");
+      const unread = projects.filter((p) => !p.available);
+      const missing = unread.length;
+      const known = missing ? " confirmed" : "";
+      const count = projects.length;
+      const summary = [
+        missing
+          ? count - missing + " of " + count + " projects read"
+          : count + (count === 1 ? " project" : " projects"),
+        edges + known + " reference" + (edges === 1 ? "" : "s"),
+      ];
+      if (!missing || shared)
+        summary.push(
+          shared + known + " shared package" + (shared === 1 ? "" : "s"),
+        );
+      by("stats").textContent = summary.join(" · ");
       const picker = app.querySelector("select");
-      projects.forEach((p, i) => picker.add(new Option(p.name, i)));
+      projects.forEach((p, i) =>
+        picker.add(
+          new Option(p.name + (p.available ? "" : " (unavailable)"), i),
+        ),
+      );
       if (!projects.length) {
         app.replaceChildren(el("p", "No projects in " + solution));
         return;
@@ -263,11 +298,23 @@
         };
         return b;
       }
-      function relation(label, ids) {
+      if (missing) {
+        const coverage = by("coverage");
+        coverage.hidden = false;
+        coverage.append(el("small", "Could not read "));
+        for (const p of unread.slice(0, 3)) coverage.append(link(p.id));
+        if (missing > 3)
+          coverage.append(
+            el("small", "and " + (missing - 3) + " more in the project list"),
+          );
+      }
+      function relation(label, ids, incomplete = false) {
         const row = el("div");
         row.append(el("small", label));
-        if (!ids.length) row.append("None");
+        if (!ids.length) row.append(incomplete ? "Unknown" : "None");
         for (const id of ids) row.append(link(id));
+        if (ids.length && incomplete)
+          row.append(el("small", " · Incomplete list"));
         by("links").append(row);
       }
       function update() {
@@ -275,11 +322,14 @@
         picker.value = selected;
         by("mode").textContent = showShared
           ? "Project packages"
-          : "Shared packages (" + shared + ")";
+          : missing
+            ? "Shared packages"
+            : "Shared packages (" + shared + ")";
+        by("path").hidden = p.name === p.id;
         by("path").textContent = p.id;
         by("info").textContent = p.available
           ? [...p.frameworks, p.output].filter(Boolean).join(" · ")
-          : "Unavailable";
+          : "";
         by("links").replaceChildren();
         if (p.available) {
           relation("References", p.refs);
@@ -287,22 +337,21 @@
             by("links").append(
               el("p", p.external + " reference(s) outside this solution"),
             );
-        } else
-          by("links").append(
-            el(
-              "p",
-              "Could not read this project. Its outgoing references are unknown.",
-            ),
-          );
+        } else by("links").append(el("p", "Outgoing references are unknown."));
         relation(
           "Referenced by",
           projects.filter((q) => q.refs.includes(p.id)).map((q) => q.id),
+          unread.some((q) => q.id !== p.id),
         );
         const list = app.querySelector("ul");
         list.replaceChildren();
         app.querySelector("h2").textContent = showShared
-          ? "Shared packages across the solution"
-          : "Direct packages · " + p.packages.length;
+          ? missing
+            ? "Confirmed shared packages"
+            : "Shared packages across the solution"
+          : p.available
+            ? "Direct packages · " + p.packages.length
+            : "Direct packages · Unknown";
         if (showShared) {
           const names = new Set();
           for (const q of projects)
@@ -339,7 +388,14 @@
           }
         if (!list.children.length)
           list.append(
-            el("li", missing ? "No entries in the available data." : "None"),
+            el(
+              "li",
+              showShared && missing
+                ? "No shared packages confirmed from the projects we could read."
+                : !showShared && !p.available
+                  ? "Check the project file, then run solution_dependencies again."
+                  : "None",
+            ),
           );
         app
           .querySelectorAll("[data-part-id]")
@@ -361,7 +417,6 @@
       };
       by("hint").textContent =
         "Choose a project to inspect its direct references.";
-      const compact = matchMedia("(max-width: 560px)");
       function layout() {
         by("map").querySelector("svg")?.remove();
         const narrow = compact.matches && !!payload.narrow;
@@ -405,8 +460,13 @@
                 p.id,
                 ...p.frameworks,
                 p.output,
-                p.packages.length + " direct packages",
-              ].join(" · ");
+                p.available
+                  ? p.packages.length + " direct packages"
+                  : "Unavailable · references and packages unknown",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              if (!p.available) node.setAttribute("data-unavailable", "");
               const t = node.querySelector("text");
               t.textContent = p.name;
               t.setAttribute("font-size", 24);
@@ -468,7 +528,7 @@
       method: "ui/initialize",
       params: {
         protocolVersion: "2026-01-26",
-        appInfo: { name: "solution-lens", version: "0.1.0" },
+        appInfo: { name: "solution-lens", version: "0.1.1" },
         appCapabilities: { availableDisplayModes: ["inline"] },
       },
     });
